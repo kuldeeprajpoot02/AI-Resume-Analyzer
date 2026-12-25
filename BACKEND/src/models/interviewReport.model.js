@@ -1,56 +1,99 @@
 
 const mongoose = require("mongoose");
 
-const technicalQuestionSchema = new mongoose.Schema(
+// ===============================
+// INTERVIEW QUESTION SCHEMA
+// ===============================
+
+const questionSchema = new mongoose.Schema(
     {
         question: {
             type: String,
-            required: [true, "Technical question is required"]
+            required: true
         },
+
         intention: {
             type: String,
-            required: [true, "Intention is required"]
+            default: ""
         },
+
         answer: {
             type: String,
-            required: [true, "Answer is required"]
+            default: ""
         }
     },
     {
-        _id: false
+        _id: true
     }
 );
 
-const behavioralQuestionSchema = new mongoose.Schema(
-    {
-        question: {
-            type: String,
-            required: [true, "Behavioral question is required"]
-        },
-        intention: {
-            type: String,
-            required: [true, "Intention is required"]
-        },
-        answer: {
-            type: String,
-            required: [true, "Answer is required"]
-        }
-    },
-    {
-        _id: false
-    }
-);
+// ===============================
+// SKILL GAP SCHEMA
+// ===============================
 
 const skillGapSchema = new mongoose.Schema(
     {
         skill: {
             type: String,
-            required: [true, "Skill is required"]
+            required: true
         },
+
         severity: {
             type: String,
             enum: ["low", "medium", "high"],
-            required: [true, "Severity is required"]
+            default: "medium"
+        }
+    },
+    {
+        _id: true
+    }
+);
+
+// ===============================
+// PREPARATION PLAN SCHEMA
+// ===============================
+
+const preparationPlanSchema = new mongoose.Schema(
+    {
+        day: {
+            type: Number,
+            required: true
+        },
+
+        focus: {
+            type: [String],
+            default: []
+        },
+
+        task: {
+            type: [String],
+            default: []
+        }
+    },
+    {
+        _id: true
+    }
+);
+
+// ===============================
+// ATS KEYWORD ANALYSIS
+// ===============================
+
+const keywordAnalysisSchema = new mongoose.Schema(
+    {
+        matchedKeywords: {
+            type: [String],
+            default: []
+        },
+
+        missingKeywords: {
+            type: [String],
+            default: []
+        },
+
+        importantKeywords: {
+            type: [String],
+            default: []
         }
     },
     {
@@ -58,84 +101,214 @@ const skillGapSchema = new mongoose.Schema(
     }
 );
 
-const preparationPlanSchema = new mongoose.Schema(
+// ===============================
+// ATS SKILL ANALYSIS
+// ===============================
+
+const skillAnalysisSchema = new mongoose.Schema(
     {
-        day: {
-            type: Number,
-            required: [true, "Day is required"]
+        matchedSkills: {
+            type: [String],
+            default: []
         },
-        focus: [
-            {
-                type: String
-            }
-        ],
-        task: [
-            {
-                type: String
-            }
-        ]
+
+        missingSkills: {
+            type: [String],
+            default: []
+        },
+
+        transferableSkills: {
+            type: [String],
+            default: []
+        }
     },
     {
         _id: false
     }
 );
 
+// ===============================
+// RESUME SECTION ANALYSIS
+// ===============================
+
+const sectionAnalysisSchema = new mongoose.Schema(
+    {
+        section: {
+            type: String,
+            required: true
+        },
+
+        status: {
+            type: String,
+            enum: [
+                "good",
+                "needs_improvement",
+                "missing"
+            ],
+            default: "needs_improvement"
+        },
+
+        feedback: {
+            type: String,
+            default: ""
+        }
+    },
+    {
+        _id: true
+    }
+);
+
+// ===============================
+// ATS FORMATTING CHECKS
+// ===============================
+
+const formattingCheckSchema = new mongoose.Schema(
+    {
+        check: {
+            type: String,
+            required: true
+        },
+
+        status: {
+            type: String,
+            enum: ["pass", "warning", "fail"],
+            default: "warning"
+        },
+
+        feedback: {
+            type: String,
+            default: ""
+        }
+    },
+    {
+        _id: true
+    }
+);
+
+// ===============================
+// COMPLETE ATS ANALYSIS SCHEMA
+// ===============================
+
+const atsAnalysisSchema = new mongoose.Schema(
+    {
+        atsScore: {
+            type: Number,
+            min: 0,
+            max: 100,
+            default: 0
+        },
+
+        keywordAnalysis: {
+            type: keywordAnalysisSchema,
+            default: () => ({})
+        },
+
+        skillAnalysis: {
+            type: skillAnalysisSchema,
+            default: () => ({})
+        },
+
+        sectionAnalysis: {
+            type: [sectionAnalysisSchema],
+            default: []
+        },
+
+        strengths: {
+            type: [String],
+            default: []
+        },
+
+        weaknesses: {
+            type: [String],
+            default: []
+        },
+
+        improvementSuggestions: {
+            type: [String],
+            default: []
+        },
+
+        formattingChecks: {
+            type: [formattingCheckSchema],
+            default: []
+        }
+    },
+    {
+        _id: false
+    }
+);
+
+// ===============================
+// MAIN INTERVIEW REPORT MODEL
+// ===============================
+
 const interviewReportSchema = new mongoose.Schema(
     {
         user: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "users",
+            ref: "user",
             required: true
+        },
+
+        resume: {
+            type: String,
+            required: true
+        },
+
+        selfDescription: {
+            type: String,
+            default: ""
         },
 
         jobDescription: {
             type: String,
-            required: [true, "Job Description is required"]
-        },
-
-        resume: {
-            type: String
-        },
-
-        selfDescription: {
-            type: String
+            required: true
         },
 
         title: {
             type: String,
-            required: [true, "Job title is required"]
+            default: "Interview Report"
         },
 
         matchScore: {
             type: Number,
             min: 0,
-            max: 100
+            max: 100,
+            default: 0
         },
 
-        technicalQuestions: [
-            technicalQuestionSchema
-        ],
+        technicalQuestions: {
+            type: [questionSchema],
+            default: []
+        },
 
-        behavioralQuestions: [
-            behavioralQuestionSchema
-        ],
+        behavioralQuestions: {
+            type: [questionSchema],
+            default: []
+        },
 
-        skillGaps: [
-            skillGapSchema
-        ],
+        skillGaps: {
+            type: [skillGapSchema],
+            default: []
+        },
 
-        preparationPlan: [
-            preparationPlanSchema
-        ]
+        preparationPlan: {
+            type: [preparationPlanSchema],
+            default: []
+        },
+
+        // Advanced ATS Analysis
+        atsAnalysis: {
+            type: atsAnalysisSchema,
+            default: null
+        }
     },
     {
         timestamps: true
     }
 );
 
-const interviewReportModel = mongoose.model(
+module.exports = mongoose.model(
     "interviewReport",
     interviewReportSchema
 );
-
-module.exports = interviewReportModel;

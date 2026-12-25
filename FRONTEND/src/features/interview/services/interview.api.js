@@ -1,45 +1,59 @@
 
 import axios from "axios";
 
-const API_URL = (
+const API_URL = `${
   import.meta.env.VITE_API_URL || "http://localhost:5000"
-).replace(/\/+$/, "");
+}/api/interview`;
 
-const API = axios.create({
-  baseURL: `${API_URL}/api/interview`,
+const interviewAPI = axios.create({
+  baseURL: API_URL,
   withCredentials: true,
 });
 
-// Generate a new interview report
-export const generateInterviewReport = async ({
-  jobDescription,
-  selfDescription,
-  resumeFile,
-}) => {
-  const formData = new FormData();
+// ========================================
+// GENERATE INTERVIEW + ATS REPORT
+// ========================================
 
-  formData.append("jobDescription", jobDescription);
-  formData.append("selfDescription", selfDescription || "");
-  formData.append("resume", resumeFile);
-
-  const response = await API.post("/", formData);
-  return response.data;
+export const generateInterviewReport = async (formData) => {
+  return await interviewAPI.post("/", formData, {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
+  });
 };
 
-// Get one report by ID
-export const getInterviewReportById = async (interviewId) => {
-  const response = await API.get(`/${interviewId}`);
-  return response.data;
+// ========================================
+// GET SINGLE REPORT
+// ========================================
+
+export const getInterviewReportById = async (reportId) => {
+  return await interviewAPI.get(`/${reportId}`);
 };
 
-// Get all reports
+// ========================================
+// GET ALL REPORTS
+// ========================================
+
 export const getAllInterviewReports = async () => {
-  const response = await API.get("/");
-  return response.data;
+  return await interviewAPI.get("/");
 };
 
-// Delete one report
-export const deleteInterviewReport = async (interviewId) => {
-  const response = await API.delete(`/${interviewId}`);
-  return response.data;
+// ========================================
+// DELETE REPORT
+// ========================================
+
+export const deleteInterviewReport = async (reportId) => {
+  return await interviewAPI.delete(`/${reportId}`);
 };
+
+// ========================================
+// DOWNLOAD GENERATED RESUME PDF
+// ========================================
+
+export const downloadResumePDF = async (reportId) => {
+  return await interviewAPI.get(`/${reportId}/resume-pdf`, {
+    responseType: "blob",
+  });
+};
+
+export default interviewAPI;

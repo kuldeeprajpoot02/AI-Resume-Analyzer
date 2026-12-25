@@ -87,6 +87,12 @@ const Login = () => {
                         />
                     </div>
 
+                    <div style={{ textAlign: "right", marginTop: "10px" }}>
+                        <Link to="/forgot-password">
+                            Forgot Password?
+                        </Link>
+                    </div>
+
                     {error && (
                         <p
                             role="alert"

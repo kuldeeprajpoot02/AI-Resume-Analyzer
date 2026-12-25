@@ -1,297 +1,281 @@
-
 const pdfParse = require("pdf-parse");
 
+const InterviewReport = require("../models/interviewReport.model");
+
 const {
-    generateInterviewReport,
-    generateResumePdf
+  generateInterviewReport,
+  generateATSAnalysis,
+  generateResumePdf,
 } = require("../services/ai.services");
 
-const interviewReportModel =
-    require("../models/interviewReport.model");
+// ========================================
+// GENERATE INTERVIEW + ATS REPORT
+// ========================================
 
-/**
- * Generate interview report
- * POST /api/interview
- */
-async function generateInterviewReportController(req, res) {
-    const requestStart = Date.now();
+const generateInterviewReportController = async (req, res) => {
+  try {
+    const { selfDescription, jobDescription } = req.body;
+
+    // Check uploaded resume
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Please upload your resume PDF.",
+      });
+    }
+
+    // Check job description
+    if (!jobDescription || !jobDescription.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Job description is required.",
+      });
+    }
+
+    // Extract text from PDF resume
+    let resumeContent;
 
     try {
-        console.log("INTERVIEW API HIT");
+      const parsedPDF = await pdfParse(req.file.buffer);
+      resumeContent = parsedPDF.text;
+    } catch (pdfError) {
+      console.error("Resume PDF parsing error:", pdfError);
 
-        if (!req.file) {
-            return res.status(400).json({
-                success: false,
-                message: "Resume PDF file is required."
-            });
-        }
-
-        console.log("PDF RECEIVED:", req.file.originalname);
-        console.log("PDF SIZE:", req.file.size);
-
-        // Measure PDF parsing time
-        const pdfStart = Date.now();
-        const pdfData = await pdfParse(req.file.buffer);
-        const resumeContent = pdfData.text;
-
-        console.log(
-            "[TIMING] PDF parsing:",
-            Date.now() - pdfStart,
-            "ms"
-        );
-
-        if (!resumeContent || !resumeContent.trim()) {
-            return res.status(400).json({
-                success: false,
-                message:
-                    "PDF se text read nahi ho paya. Text-selectable PDF upload karein."
-            });
-        }
-
-        const { selfDescription, jobDescription } = req.body;
-
-        if (!jobDescription || !jobDescription.trim()) {
-            return res.status(400).json({
-                success: false,
-                message: "Job description is required."
-            });
-        }
-
-        // Measure Gemini generation time
-        const aiStart = Date.now();
-
-        const interviewReportByAi = await generateInterviewReport({
-            resume: resumeContent,
-            selfDescription: selfDescription || "",
-            jobDescription
-        });
-
-        console.log(
-            "[TIMING] Gemini generation:",
-            Date.now() - aiStart,
-            "ms"
-        );
-
-        if (
-            !interviewReportByAi ||
-            typeof interviewReportByAi !== "object"
-        ) {
-            throw new Error("AI returned an invalid interview report.");
-        }
-
-        // Measure MongoDB save time
-        const dbStart = Date.now();
-
-        const interviewReport = await interviewReportModel.create({
-            user: req.user.id,
-            resume: resumeContent,
-            selfDescription: selfDescription || "",
-            jobDescription,
-            ...interviewReportByAi
-        });
-
-        console.log(
-            "[TIMING] MongoDB save:",
-            Date.now() - dbStart,
-            "ms"
-        );
-
-        console.log(
-            "[TIMING] Total request:",
-            Date.now() - requestStart,
-            "ms"
-        );
-
-        return res.status(201).json({
-            success: true,
-            message: "Interview Report Generated Successfully",
-            interviewReport
-        });
-
-    } catch (error) {
-        console.error(
-            "Generate Interview Report Error:",
-            error?.stack || error?.message || error
-        );
-
-        const errorMessage = String(error?.message || "");
-
-        const isGeminiUnavailable =
-            /503|UNAVAILABLE|high demand|temporarily busy|overloaded/i
-                .test(errorMessage);
-
-        if (isGeminiUnavailable) {
-            return res.status(503).json({
-                success: false,
-                message:
-                    "AI service is temporarily unavailable. Please try again later."
-            });
-        }
-
-        return res.status(500).json({
-            success: false,
-            message:
-                "Something went wrong while generating the interview report.",
-            error: errorMessage
-        });
+      return res.status(400).json({
+        success: false,
+        message: "Unable to read resume PDF. Please upload a valid PDF.",
+      });
     }
-}
 
-/**
- * Get interview report by ID
- * GET /api/interview/:interviewId
- */
-async function generateInterviewReportByIdController(req, res) {
-    try {
-        const { interviewId } = req.params;
-
-        const interviewReport = await interviewReportModel.findOne({
-            _id: interviewId,
-            user: req.user.id
-        });
-
-        if (!interviewReport) {
-            return res.status(404).json({
-                success: false,
-                message: "Interview Report Not Found"
-            });
-        }
-
-        return res.status(200).json({
-            success: true,
-            message: "Interview Report Fetched Successfully",
-            interviewReport
-        });
-
-    } catch (error) {
-        console.error("Get Interview Report Error:", error);
-
-        return res.status(500).json({
-            success: false,
-            message:
-                "Something went wrong while fetching the interview report."
-        });
+    // Check extracted resume text
+    if (!resumeContent || !resumeContent.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "No readable text found in resume PDF.",
+      });
     }
-}
 
-/**
- * Get all reports of logged-in user
- * GET /api/interview
- */
-async function getAllInterviewReportsController(req, res) {
-    try {
-        const interviewReports = await interviewReportModel
-            .find({ user: req.user.id })
-            .sort({ createdAt: -1 })
-            .select("-resume -selfDescription -jobDescription -__v");
+    // Generate interview report and ATS analysis
+    const [interviewReport, atsAnalysis] = await Promise.all([
+      generateInterviewReport({
+        resume: resumeContent,
+        selfDescription: selfDescription || "",
+        jobDescription,
+      }),
 
-        return res.status(200).json({
-            success: true,
-            message: "Interview reports fetched successfully",
-            interviewReports
-        });
+      generateATSAnalysis({
+        resume: resumeContent,
+        jobDescription,
+      }),
+    ]);
 
-    } catch (error) {
-        console.error("Get All Interview Reports Error:", error);
+    // Save report and ATS analysis in MongoDB
+    const savedReport = await InterviewReport.create({
+      user: req.user.id,
+      resume: resumeContent,
+      selfDescription: selfDescription || "",
+      jobDescription,
 
-        return res.status(500).json({
-            success: false,
-            message:
-                "Something went wrong while fetching interview reports."
-        });
+      ...interviewReport,
+
+      atsAnalysis,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Interview and ATS report generated successfully.",
+      interviewReport: savedReport,
+    });
+  } catch (error) {
+    console.error("Generate Interview Report Error:", error);
+
+    if (
+      error.message &&
+      (
+        error.message.includes("temporarily unavailable") ||
+        error.message.includes("high demand") ||
+        error.message.includes("503") ||
+        error.message.includes("429")
+      )
+    ) {
+      return res.status(503).json({
+        success: false,
+        message:
+          "AI service is temporarily unavailable. Please try again later.",
+      });
     }
-}
 
-/**
- * Delete interview report
- * DELETE /api/interview/:interviewId
- */
-async function deleteInterviewReportController(req, res) {
-    try {
-        const { interviewId } = req.params;
+    return res.status(500).json({
+      success: false,
+      message: "Failed to generate interview and ATS report.",
+      error: error.message,
+    });
+  }
+};
 
-        const deletedReport = await interviewReportModel.findOneAndDelete({
-            _id: interviewId,
-            user: req.user.id
-        });
+// ========================================
+// GET SINGLE INTERVIEW REPORT
+// ========================================
 
-        if (!deletedReport) {
-            return res.status(404).json({
-                success: false,
-                message: "Interview report not found."
-            });
-        }
+const getInterviewReportController = async (req, res) => {
+  try {
+    const { interviewId } = req.params;
 
-        return res.status(200).json({
-            success: true,
-            message: "Interview report deleted successfully."
-        });
+    const interviewReport = await InterviewReport.findOne({
+      _id: interviewId,
+      user: req.user.id,
+    });
 
-    } catch (error) {
-        console.error("Delete Interview Report Error:", error);
-
-        if (error.name === "CastError") {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid interview report ID."
-            });
-        }
-
-        return res.status(500).json({
-            success: false,
-            message:
-                "Something went wrong while deleting the report."
-        });
+    if (!interviewReport) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview report not found.",
+      });
     }
-}
 
-/**
- * Generate resume PDF
- */
-async function generateResumePdfController(req, res) {
-    try {
-        const { interviewReportId } = req.params;
+    return res.status(200).json({
+      success: true,
+      interviewReport,
+    });
+  } catch (error) {
+    console.error("Get Interview Report Error:", error);
 
-        const interviewReport =
-            await interviewReportModel.findById(interviewReportId);
-
-        if (!interviewReport) {
-            return res.status(404).json({
-                message: "Interview report not found"
-            });
-        }
-
-        const { resume, jobDescription, selfDescription } =
-            interviewReport;
-
-        const pdfBuffer = await generateResumePdf({
-            resume,
-            jobDescription,
-            selfDescription
-        });
-
-        res.set({
-            "Content-Type": "application/pdf",
-            "Content-Disposition":
-                `attachment; filename=resume_${interviewReportId}.pdf`
-        });
-
-        return res.send(pdfBuffer);
-
-    } catch (error) {
-        console.error("Generate Resume PDF Error:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "Resume PDF generate nahi ho payi."
-        });
+    if (error.name === "CastError") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid interview report ID.",
+      });
     }
-}
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch interview report.",
+      error: error.message,
+    });
+  }
+};
+
+// ========================================
+// GET ALL INTERVIEW REPORTS
+// ========================================
+
+const getAllInterviewReportsController = async (req, res) => {
+  try {
+    const interviewReports = await InterviewReport.find({
+      user: req.user.id,
+    })
+      .select("-resume -selfDescription -jobDescription")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: interviewReports.length,
+      interviewReports,
+    });
+  } catch (error) {
+    console.error("Get All Interview Reports Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch interview reports.",
+      error: error.message,
+    });
+  }
+};
+
+// ========================================
+// DELETE INTERVIEW REPORT
+// ========================================
+
+const deleteInterviewReportController = async (req, res) => {
+  try {
+    const { interviewId } = req.params;
+
+    const interviewReport = await InterviewReport.findOneAndDelete({
+      _id: interviewId,
+      user: req.user.id,
+    });
+
+    if (!interviewReport) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview report not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Interview report deleted successfully.",
+    });
+  } catch (error) {
+    console.error("Delete Interview Report Error:", error);
+
+    if (error.name === "CastError") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid interview report ID.",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to delete interview report.",
+      error: error.message,
+    });
+  }
+};
+
+// ========================================
+// GENERATE RESUME PDF
+// ========================================
+
+const generateResumePdfController = async (req, res) => {
+  try {
+    const { interviewId } = req.params;
+
+    const interviewReport = await InterviewReport.findOne({
+      _id: interviewId,
+      user: req.user.id,
+    });
+
+    if (!interviewReport) {
+      return res.status(404).json({
+        success: false,
+        message: "Interview report not found.",
+      });
+    }
+
+    const pdfBuffer = await generateResumePdf({
+      resume: interviewReport.resume,
+      selfDescription: interviewReport.selfDescription,
+      jobDescription: interviewReport.jobDescription,
+    });
+
+    res.set({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": "attachment; filename=resume.pdf",
+    });
+
+    return res.send(pdfBuffer);
+  } catch (error) {
+    console.error("Generate Resume PDF Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to generate resume PDF.",
+      error: error.message,
+    });
+  }
+};
+
+// ========================================
+// EXPORT CONTROLLERS
+// ========================================
 
 module.exports = {
-    generateInterviewReportController,
-    generateInterviewReportByIdController,
-    getAllInterviewReportsController,
-    generateResumePdfController,
-    deleteInterviewReportController
+  generateInterviewReportController,
+  getInterviewReportController,
+  getAllInterviewReportsController,
+  deleteInterviewReportController,
+  generateResumePdfController,
 };

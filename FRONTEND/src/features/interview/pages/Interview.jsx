@@ -1,215 +1,525 @@
 
-import "../style/interview.scss";
-import { useEffect, useState } from "react";
+import { useEffect, useContext, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { InterviewContext } from "../interview.context";
 import { useInterview } from "../hooks/useInterview";
-import { useParams } from "react-router-dom";
 
-const Interview = () => {
-    const { report, loading, getReportById } = useInterview();
-    const { interviewId } = useParams();
-    const [activeSection, setActiveSection] = useState("technical");
+const cardStyle = {
+  background: "#ffffff",
+  border: "1px solid #e5e7eb",
+  borderRadius: "14px",
+  padding: "24px",
+  marginBottom: "24px",
+};
 
-    useEffect(() => {
-        if (interviewId) {
-            getReportById(interviewId).catch((error) => {
-                console.error("Failed to load report:", error);
-            });
-        }
-    }, [interviewId]);
+const headingStyle = {
+  fontSize: "22px",
+  fontWeight: "700",
+  marginBottom: "18px",
+  color: "#111827",
+};
 
-    const handleDownloadPDF = () => {
-        window.print();
+const badgeStyle = {
+  display: "inline-block",
+  background: "#eff6ff",
+  color: "#2563eb",
+  padding: "6px 12px",
+  borderRadius: "20px",
+  fontSize: "13px",
+  margin: "5px",
+};
+
+const listStyle = {
+  paddingLeft: "20px",
+  lineHeight: "1.8",
+  color: "#374151",
+};
+
+function ATSScore({ score }) {
+  const safeScore = Math.max(0, Math.min(100, Number(score) || 0));
+
+  return (
+    <div
+      style={{
+        width: "150px",
+        height: "150px",
+        borderRadius: "50%",
+        background: `conic-gradient(#2563eb ${safeScore}%, #e5e7eb ${safeScore}%)`,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        margin: "20px auto",
+      }}
+    >
+      <div
+        style={{
+          width: "120px",
+          height: "120px",
+          borderRadius: "50%",
+          background: "#ffffff",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <strong style={{ fontSize: "32px", color: "#2563eb" }}>
+          {safeScore}
+        </strong>
+
+        <span style={{ fontSize: "13px", color: "#6b7280" }}>
+          ATS Score
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function KeywordList({ title, items, color }) {
+  return (
+    <div style={{ marginBottom: "20px" }}>
+      <h3 style={{ fontSize: "17px", fontWeight: "600" }}>
+        {title}
+      </h3>
+
+      {items?.length ? (
+        <div style={{ marginTop: "10px" }}>
+          {items.map((item, index) => (
+            <span
+              key={`${item}-${index}`}
+              style={{
+                ...badgeStyle,
+                background: color,
+              }}
+            >
+              {item}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p style={{ color: "#6b7280" }}>No items found.</p>
+      )}
+    </div>
+  );
+}
+
+function Interview() {
+  const { interviewId } = useParams();
+  const navigate = useNavigate();
+
+  const { report } = useContext(InterviewContext);
+  const { getReportById } = useInterview();
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const loadReport = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        await getReportById(interviewId);
+      } catch (err) {
+        setError(
+          err.response?.data?.message ||
+            "Unable to load interview report."
+        );
+      } finally {
+        setLoading(false);
+      }
     };
 
-    if (loading) {
-        return (
-            <main className="report-page">
-                <section className="report-container">
-                    <div className="loading">
-                        <h2>Loading Interview Report...</h2>
-                        <p>Please wait while we fetch your report.</p>
-                    </div>
-                </section>
-            </main>
-        );
+    if (interviewId) {
+      loadReport();
     }
+  }, [interviewId]);
 
-    if (!report) {
-        return (
-            <main className="report-page">
-                <section className="report-container">
-                    <div className="loading">
-                        <h2>No Interview Report Found</h2>
-                        <p>Generate an interview report first.</p>
-                    </div>
-                </section>
-            </main>
-        );
-    }
-
-    const questions =
-        activeSection === "technical"
-            ? report.technicalQuestions
-            : report.behavioralQuestions;
-
+  if (loading) {
     return (
-        <main className="report-page">
-            <section className="report-container">
-                <aside className="sidebar-left no-print">
-                    <h3>{report.title || "Interview Report"}</h3>
-
-                    <button
-                        className={`menu-item ${activeSection === "technical" ? "active" : ""}`}
-                        onClick={() => setActiveSection("technical")}
-                    >
-                        Technical Questions
-                    </button>
-
-                    <button
-                        className={`menu-item ${activeSection === "behavioral" ? "active" : ""}`}
-                        onClick={() => setActiveSection("behavioral")}
-                    >
-                        Behavioral Questions
-                    </button>
-
-                    <button
-                        className={`menu-item ${activeSection === "roadmap" ? "active" : ""}`}
-                        onClick={() => setActiveSection("roadmap")}
-                    >
-                        Roadmap
-                    </button>
-
-                    <div className="sidebar-footer">
-                        <button
-                            className="download-btn"
-                            onClick={handleDownloadPDF}
-                            type="button"
-                        >
-                            Download PDF
-                        </button>
-                    </div>
-                </aside>
-
-                <section className="report-content">
-                    <div className="content-header">
-                        <h2>
-                            {activeSection === "technical" && "Technical Questions"}
-                            {activeSection === "behavioral" && "Behavioral Questions"}
-                            {activeSection === "roadmap" && "Preparation Roadmap"}
-                        </h2>
-                    </div>
-
-                    <div className="content-body">
-                        {(activeSection === "technical" ||
-                            activeSection === "behavioral") && (
-                            <>
-                                {questions?.length > 0 ? (
-                                    questions.map((question, index) => (
-                                        <div className="question-card" key={question._id || index}>
-                                            <h4>
-                                                {index + 1}. {question.question}
-                                            </h4>
-                                            <p>
-                                                <strong>Intention:</strong>{" "}
-                                                {question.intention || "Not provided"}
-                                            </p>
-                                            <p>
-                                                <strong>Answer:</strong>{" "}
-                                                {question.answer ||
-                                                    question.expectedAnswer ||
-                                                    "No answer provided."}
-                                            </p>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <p>No questions found.</p>
-                                )}
-                            </>
-                        )}
-
-                        {activeSection === "roadmap" && (
-                            <>
-                                {report.preparationPlan?.length > 0 ? (
-                                    report.preparationPlan.map((plan, index) => (
-                                        <div className="question-card" key={plan._id || index}>
-                                            <h4>Day {plan.day}</h4>
-
-                                            <h5>Focus</h5>
-                                            <ul>
-                                                {plan.focus?.map((item, i) => (
-                                                    <li key={i}>{item}</li>
-                                                ))}
-                                            </ul>
-
-                                            <h5>Tasks</h5>
-                                            <ul>
-                                                {plan.task?.map((item, i) => (
-                                                    <li key={i}>{item}</li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <p>No preparation plan found.</p>
-                                )}
-                            </>
-                        )}
-                    </div>
-                </section>
-
-                <aside className="sidebar-right">
-                    <div className="score-card">
-                        <h3>Match Score</h3>
-
-                        <div className="progress-circle">
-                            <svg viewBox="0 0 120 120">
-                                <circle className="bg" cx="60" cy="60" r="52" />
-                                <circle
-                                    className="progress"
-                                    cx="60"
-                                    cy="60"
-                                    r="52"
-                                    style={{
-                                        strokeDashoffset:
-                                            326.7 -
-                                            (326.7 * (report.matchScore || 0)) / 100,
-                                    }}
-                                />
-                            </svg>
-
-                            <div className="score-text">
-                                {report.matchScore || 0}%
-                            </div>
-                        </div>
-
-                        <p>
-                            {report.matchScore >= 80
-                                ? "Strong Profile Match"
-                                : report.matchScore >= 60
-                                ? "Good Profile Match"
-                                : "Profile Needs Improvement"}
-                        </p>
-                    </div>
-
-                    <div className="skill-section">
-                        <h3>Skill Gaps</h3>
-
-                        <div className="skills">
-                            {report.skillGaps?.length > 0 ? (
-                                report.skillGaps.map((skill, index) => (
-                                    <span key={skill._id || index}>
-                                        {skill.skill || skill.name || skill}
-                                    </span>
-                                ))
-                            ) : (
-                                <p>No skill gaps found.</p>
-                            )}
-                        </div>
-                    </div>
-                </aside>
-            </section>
-        </main>
+      <div style={{ padding: "40px", textAlign: "center" }}>
+        Loading your report...
+      </div>
     );
-};
+  }
+
+  if (error) {
+    return (
+      <div style={{ padding: "40px", textAlign: "center" }}>
+        <h2>{error}</h2>
+
+        <button onClick={() => navigate("/reports")}>
+          Back to Reports
+        </button>
+      </div>
+    );
+  }
+
+  if (!report) {
+    return (
+      <div style={{ padding: "40px", textAlign: "center" }}>
+        <h2>Report not found.</h2>
+
+        <button onClick={() => navigate("/reports")}>
+          Back to Reports
+        </button>
+      </div>
+    );
+  }
+
+  const ats = report.atsAnalysis || {};
+  const keywordAnalysis = ats.keywordAnalysis || {};
+  const skillAnalysis = ats.skillAnalysis || {};
+
+  return (
+    <div
+      className="interview-page"
+      style={{
+        maxWidth: "1200px",
+        margin: "auto",
+        padding: "30px 20px",
+        color: "#111827",
+      }}
+    >
+      <div className="no-print" style={{ marginBottom: "25px" }}>
+        <button
+          onClick={() => navigate("/reports")}
+          style={{
+            padding: "10px 18px",
+            borderRadius: "8px",
+            border: "1px solid #d1d5db",
+            background: "#ffffff",
+            cursor: "pointer",
+          }}
+        >
+          Back to Reports
+        </button>
+
+        <button
+          onClick={() => window.print()}
+          style={{
+            padding: "10px 18px",
+            borderRadius: "8px",
+            border: "none",
+            background: "#2563eb",
+            color: "#ffffff",
+            marginLeft: "12px",
+            cursor: "pointer",
+          }}
+        >
+          Download PDF
+        </button>
+      </div>
+
+      <header style={cardStyle}>
+        <h1 style={{ fontSize: "30px", fontWeight: "800" }}>
+          {report.title || "Resume Analysis Report"}
+        </h1>
+
+        <p style={{ color: "#6b7280" }}>
+          AI-powered Interview Preparation & ATS Resume Analysis
+        </p>
+      </header>
+
+      {/* ATS ANALYSIS */}
+
+      <section style={cardStyle}>
+        <h2 style={headingStyle}>
+          Advanced ATS Resume Analyzer
+        </h2>
+
+        <ATSScore score={ats.atsScore} />
+
+        <p style={{ textAlign: "center", color: "#6b7280" }}>
+          Estimated resume compatibility with the provided job description.
+        </p>
+
+        <KeywordList
+          title="Matched Keywords"
+          items={keywordAnalysis.matchedKeywords}
+          color="#dcfce7"
+        />
+
+        <KeywordList
+          title="Missing Keywords"
+          items={keywordAnalysis.missingKeywords}
+          color="#fee2e2"
+        />
+
+        <KeywordList
+          title="Important Job Keywords"
+          items={keywordAnalysis.importantKeywords}
+          color="#dbeafe"
+        />
+      </section>
+
+      {/* SKILL ANALYSIS */}
+
+      <section style={cardStyle}>
+        <h2 style={headingStyle}>
+          Skill Analysis
+        </h2>
+
+        <KeywordList
+          title="Matched Skills"
+          items={skillAnalysis.matchedSkills}
+          color="#dcfce7"
+        />
+
+        <KeywordList
+          title="Missing Skills"
+          items={skillAnalysis.missingSkills}
+          color="#fee2e2"
+        />
+
+        <KeywordList
+          title="Transferable Skills"
+          items={skillAnalysis.transferableSkills}
+          color="#fef3c7"
+        />
+      </section>
+
+      {/* RESUME SECTION ANALYSIS */}
+
+      <section style={cardStyle}>
+        <h2 style={headingStyle}>
+          Resume Section Analysis
+        </h2>
+
+        {ats.sectionAnalysis?.length ? (
+          ats.sectionAnalysis.map((section, index) => (
+            <div
+              key={`${section.section}-${index}`}
+              style={{
+                padding: "15px",
+                borderBottom: "1px solid #e5e7eb",
+              }}
+            >
+              <h3 style={{ fontWeight: "700" }}>
+                {section.section}
+              </h3>
+
+              <p>
+                Status:{" "}
+                <strong>
+                  {section.status?.replace("_", " ")}
+                </strong>
+              </p>
+
+              <p style={{ color: "#6b7280" }}>
+                {section.feedback}
+              </p>
+            </div>
+          ))
+        ) : (
+          <p>No section analysis available.</p>
+        )}
+      </section>
+
+      {/* STRENGTHS */}
+
+      <section style={cardStyle}>
+        <h2 style={headingStyle}>
+          Resume Strengths
+        </h2>
+
+        <ul style={listStyle}>
+          {ats.strengths?.map((item, index) => (
+            <li key={index}>{item}</li>
+          ))}
+        </ul>
+      </section>
+
+      {/* WEAKNESSES */}
+
+      <section style={cardStyle}>
+        <h2 style={headingStyle}>
+          Resume Weaknesses
+        </h2>
+
+        <ul style={listStyle}>
+          {ats.weaknesses?.map((item, index) => (
+            <li key={index}>{item}</li>
+          ))}
+        </ul>
+      </section>
+
+      {/* IMPROVEMENTS */}
+
+      <section style={cardStyle}>
+        <h2 style={headingStyle}>
+          Resume Improvement Suggestions
+        </h2>
+
+        <ul style={listStyle}>
+          {ats.improvementSuggestions?.map((item, index) => (
+            <li key={index}>{item}</li>
+          ))}
+        </ul>
+      </section>
+
+      {/* FORMATTING */}
+
+      <section style={cardStyle}>
+        <h2 style={headingStyle}>
+          Formatting & Readability Checks
+        </h2>
+
+        {ats.formattingChecks?.length ? (
+          ats.formattingChecks.map((check, index) => (
+            <div
+              key={`${check.check}-${index}`}
+              style={{
+                padding: "12px 0",
+                borderBottom: "1px solid #e5e7eb",
+              }}
+            >
+              <h3 style={{ fontWeight: "600" }}>
+                {check.check}
+              </h3>
+
+              <p>Status: {check.status}</p>
+
+              <p style={{ color: "#6b7280" }}>
+                {check.feedback}
+              </p>
+            </div>
+          ))
+        ) : (
+          <p>No formatting checks available.</p>
+        )}
+      </section>
+
+      {/* INTERVIEW MATCH SCORE */}
+
+      <section style={cardStyle}>
+        <h2 style={headingStyle}>
+          Interview Match Score
+        </h2>
+
+        <ATSScore score={report.matchScore} />
+
+        <h2 style={headingStyle}>
+          Technical Interview Questions
+        </h2>
+
+        {report.technicalQuestions?.map((item, index) => (
+          <div
+            key={item._id || index}
+            style={{
+              padding: "18px 0",
+              borderBottom: "1px solid #e5e7eb",
+            }}
+          >
+            <h3 style={{ fontWeight: "700" }}>
+              {index + 1}. {item.question}
+            </h3>
+
+            <p style={{ color: "#6b7280", marginTop: "8px" }}>
+              <strong>Purpose:</strong> {item.intention}
+            </p>
+
+            <p style={{ marginTop: "10px" }}>
+              <strong>Suggested Answer:</strong>
+            </p>
+
+            <p style={{ lineHeight: "1.7" }}>
+              {item.answer}
+            </p>
+          </div>
+        ))}
+      </section>
+
+      {/* BEHAVIORAL QUESTIONS */}
+
+      <section style={cardStyle}>
+        <h2 style={headingStyle}>
+          Behavioral Interview Questions
+        </h2>
+
+        {report.behavioralQuestions?.map((item, index) => (
+          <div
+            key={item._id || index}
+            style={{
+              padding: "18px 0",
+              borderBottom: "1px solid #e5e7eb",
+            }}
+          >
+            <h3 style={{ fontWeight: "700" }}>
+              {index + 1}. {item.question}
+            </h3>
+
+            <p style={{ color: "#6b7280", marginTop: "8px" }}>
+              <strong>Purpose:</strong> {item.intention}
+            </p>
+
+            <p style={{ marginTop: "10px" }}>
+              <strong>Suggested Answer:</strong>
+            </p>
+
+            <p style={{ lineHeight: "1.7" }}>
+              {item.answer}
+            </p>
+          </div>
+        ))}
+      </section>
+
+      {/* SKILL GAPS */}
+
+      <section style={cardStyle}>
+        <h2 style={headingStyle}>
+          Interview Skill Gaps
+        </h2>
+
+        {report.skillGaps?.map((item, index) => (
+          <div
+            key={index}
+            style={{
+              padding: "15px 0",
+              borderBottom: "1px solid #e5e7eb",
+            }}
+          >
+            <h3 style={{ fontWeight: "700" }}>
+              {item.skill}
+            </h3>
+
+            <p>
+              Severity: {item.severity}
+            </p>
+          </div>
+        ))}
+      </section>
+
+      {/* PREPARATION ROADMAP */}
+
+      <section style={cardStyle}>
+        <h2 style={headingStyle}>
+          7-Day Interview Preparation Roadmap
+        </h2>
+
+        {report.preparationPlan?.map((item, index) => (
+          <div
+            key={index}
+            style={{
+              padding: "18px 0",
+              borderBottom: "1px solid #e5e7eb",
+            }}
+          >
+            <h3 style={{ fontSize: "18px", fontWeight: "700" }}>
+              Day {item.day}: {item.focus?.join(", ")}
+            </h3>
+
+            <ul style={listStyle}>
+              {item.task?.map((task, taskIndex) => (
+                <li key={taskIndex}>{task}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+
+    </div>
+  );
+}
 
 export default Interview;

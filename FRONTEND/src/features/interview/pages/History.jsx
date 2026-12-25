@@ -1,233 +1,251 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useContext, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
+import { InterviewContext } from "../interview.context";
 import { useInterview } from "../hooks/useInterview";
-import "../style/history.scss";
 
-const History = () => {
-    const {
-        reports,
-        loading,
-        getReports,
-        deleteReport
-    } = useInterview();
+function History() {
+  const navigate = useNavigate();
 
-    const navigate = useNavigate();
+  const { reports } = useContext(InterviewContext);
 
-    const [deletingId, setDeletingId] = useState(null);
-    const [errorMessage, setErrorMessage] = useState("");
+  const {
+    getReports,
+    deleteReport,
+    loading,
+  } = useInterview();
 
-    useEffect(() => {
-        getReports().catch((error) => {
-            console.error("History load error:", error);
-            setErrorMessage(
-                "Reports load nahi ho paayi. Please refresh karein."
-            );
-        });
-    }, []);
+  const [error, setError] = useState("");
 
-    const handleDelete = async (interviewId) => {
-        const confirmed = window.confirm(
-            "Kya aap sach mein ye report delete karna chahte hain? Ye action undo nahi hoga."
+  useEffect(() => {
+    const loadReports = async () => {
+      try {
+        setError("");
+        await getReports();
+      } catch (err) {
+        setError(
+          err.response?.data?.message ||
+            "Unable to load reports."
         );
-
-        if (!confirmed) return;
-
-        setDeletingId(interviewId);
-        setErrorMessage("");
-
-        try {
-            await deleteReport(interviewId);
-        } catch (error) {
-            setErrorMessage(
-                error?.response?.data?.message ||
-                error?.message ||
-                "Report delete nahi ho paayi."
-            );
-        } finally {
-            setDeletingId(null);
-        }
+      }
     };
 
+    loadReports();
+  }, []);
+
+  const handleDelete = async (reportId) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this report?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await deleteReport(reportId);
+    } catch (err) {
+      alert(
+        err.response?.data?.message ||
+          "Failed to delete report."
+      );
+    }
+  };
+
+  if (loading) {
     return (
-        <main className="history-page">
-            <header className="history-header">
-                <div className="history-heading">
-                    <span className="history-eyebrow">
-                        YOUR DASHBOARD
-                    </span>
+      <div style={{ padding: "40px", textAlign: "center" }}>
+        Loading reports...
+      </div>
+    );
+  }
 
-                    <h1>My Interview Reports</h1>
+  if (error) {
+    return (
+      <div style={{ padding: "40px", textAlign: "center" }}>
+        <h2>{error}</h2>
 
-                    <p>
-                        Apne resume analysis reports dekhein aur
-                        manage karein.
-                    </p>
-                </div>
+        <button onClick={() => window.location.reload()}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        maxWidth: "1200px",
+        margin: "auto",
+        padding: "30px 20px",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "15px",
+          marginBottom: "30px",
+        }}
+      >
+        <div>
+          <h1 style={{ fontSize: "30px", fontWeight: "800" }}>
+            Resume Analysis History
+          </h1>
+
+          <p style={{ color: "#6b7280", marginTop: "8px" }}>
+            View your previous Interview and ATS Analysis reports.
+          </p>
+        </div>
+
+        <button
+          onClick={() => navigate("/")}
+          style={{
+            background: "#2563eb",
+            color: "#ffffff",
+            padding: "12px 20px",
+            borderRadius: "8px",
+            border: "none",
+            cursor: "pointer",
+          }}
+        >
+          New Analysis
+        </button>
+      </div>
+
+      {reports?.length === 0 ? (
+        <div
+          style={{
+            background: "#ffffff",
+            border: "1px solid #e5e7eb",
+            borderRadius: "14px",
+            padding: "40px",
+            textAlign: "center",
+          }}
+        >
+          <h2 style={{ fontSize: "22px", fontWeight: "700" }}>
+            No Reports Found
+          </h2>
+
+          <p style={{ color: "#6b7280", margin: "15px 0" }}>
+            Generate your first resume and ATS analysis report.
+          </p>
+
+          <button
+            onClick={() => navigate("/")}
+            style={{
+              background: "#2563eb",
+              color: "#ffffff",
+              padding: "12px 20px",
+              borderRadius: "8px",
+              border: "none",
+              cursor: "pointer",
+            }}
+          >
+            Analyze Resume
+          </button>
+        </div>
+      ) : (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+            gap: "20px",
+          }}
+        >
+          {reports.map((item) => (
+            <div
+              key={item._id}
+              style={{
+                background: "#ffffff",
+                border: "1px solid #e5e7eb",
+                borderRadius: "14px",
+                padding: "24px",
+                boxShadow: "0 4px 12px rgba(0,0,0,0.04)",
+              }}
+            >
+              <h2
+                style={{
+                  fontSize: "20px",
+                  fontWeight: "700",
+                  marginBottom: "15px",
+                }}
+              >
+                {item.title || "Resume Analysis Report"}
+              </h2>
+
+              <div style={{ marginBottom: "15px" }}>
+                <p style={{ color: "#6b7280" }}>
+                  Interview Match Score
+                </p>
+
+                <strong style={{ fontSize: "24px", color: "#2563eb" }}>
+                  {item.matchScore ?? 0}/100
+                </strong>
+              </div>
+
+              <div style={{ marginBottom: "15px" }}>
+                <p style={{ color: "#6b7280" }}>
+                  ATS Compatibility Score
+                </p>
+
+                <strong style={{ fontSize: "24px", color: "#059669" }}>
+                  {item.atsAnalysis?.atsScore ?? "N/A"}
+                  {item.atsAnalysis ? "/100" : ""}
+                </strong>
+              </div>
+
+              <p style={{ color: "#6b7280", fontSize: "13px" }}>
+                Generated:{" "}
+                {item.createdAt
+                  ? new Date(item.createdAt).toLocaleDateString()
+                  : "Unknown"}
+              </p>
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: "10px",
+                  marginTop: "20px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <button
+                  onClick={() => navigate(`/interview/${item._id}`)}
+                  style={{
+                    flex: "1",
+                    background: "#2563eb",
+                    color: "#ffffff",
+                    padding: "10px",
+                    borderRadius: "8px",
+                    border: "none",
+                    cursor: "pointer",
+                  }}
+                >
+                  View Report
+                </button>
 
                 <button
-                    type="button"
-                    className="history-button history-back-button"
-                    onClick={() => navigate("/")}
+                  onClick={() => handleDelete(item._id)}
+                  style={{
+                    background: "#fee2e2",
+                    color: "#dc2626",
+                    padding: "10px 14px",
+                    borderRadius: "8px",
+                    border: "none",
+                    cursor: "pointer",
+                  }}
                 >
-                    <span aria-hidden="true">←</span>
-                    Back to Home
+                  Delete
                 </button>
-            </header>
-
-            <section className="history-content">
-                <div className="history-section-heading">
-                    <div>
-                        <h2>Report History</h2>
-                        <p>
-                            {reports?.length || 0}{" "}
-                            {(reports?.length || 0) === 1
-                                ? "report"
-                                : "reports"}{" "}
-                            saved
-                        </p>
-                    </div>
-                </div>
-
-                {errorMessage && (
-                    <div
-                        className="history-message history-error"
-                        role="alert"
-                    >
-                        <p>{errorMessage}</p>
-
-                        <button
-                            type="button"
-                            className="history-button"
-                            onClick={() => {
-                                setErrorMessage("");
-                                getReports().catch((error) => {
-                                    console.error(
-                                        "History reload error:",
-                                        error
-                                    );
-                                    setErrorMessage(
-                                        "Reports load nahi ho paayi. Please refresh karein."
-                                    );
-                                });
-                            }}
-                        >
-                            Try Again
-                        </button>
-                    </div>
-                )}
-
-                {loading && (
-                    <div className="history-message history-loading">
-                        <span
-                            className="history-spinner"
-                            aria-hidden="true"
-                        />
-                        <p>Loading your reports...</p>
-                    </div>
-                )}
-
-                {!loading &&
-                    !errorMessage &&
-                    (!reports || reports.length === 0) && (
-                        <div className="history-empty">
-                            <div
-                                className="history-empty-icon"
-                                aria-hidden="true"
-                            >
-                                📄
-                            </div>
-
-                            <h3>No reports yet</h3>
-
-                            <p>
-                                Apna pehla resume analysis report
-                                generate karke yahan dekhein.
-                            </p>
-
-                            <button
-                                type="button"
-                                className="history-button history-primary-button"
-                                onClick={() => navigate("/")}
-                            >
-                                Generate First Report
-                            </button>
-                        </div>
-                    )}
-
-                {!loading &&
-                    reports?.length > 0 && (
-                        <div className="history-report-grid">
-                            {reports.map((item) => (
-                                <article
-                                    className="history-report-card"
-                                    key={item._id}
-                                >
-                                    <div className="history-card-top">
-                                        <div className="history-report-icon">
-                                            📑
-                                        </div>
-
-                                        <span className="history-status">
-                                            Analysis Report
-                                        </span>
-                                    </div>
-
-                                    <h3>
-                                        {item.title ||
-                                            "Interview Report"}
-                                    </h3>
-
-                                    <div className="history-score">
-                                        <span className="history-score-label">
-                                            Match Score
-                                        </span>
-
-                                        <strong>
-                                            {item.matchScore != null
-                                                ? `${item.matchScore}%`
-                                                : "N/A"}
-                                        </strong>
-                                    </div>
-
-                                    <div className="history-card-actions">
-                                        <button
-                                            type="button"
-                                            className="history-button history-primary-button"
-                                            onClick={() =>
-                                                navigate(
-                                                    `/interview/${item._id}`
-                                                )
-                                            }
-                                        >
-                                            View Report
-                                            <span aria-hidden="true">
-                                                →
-                                            </span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            className="history-button history-delete-button"
-                                            onClick={() =>
-                                                handleDelete(item._id)
-                                            }
-                                            disabled={
-                                                deletingId === item._id
-                                            }
-                                        >
-                                            {deletingId === item._id
-                                                ? "Deleting..."
-                                                : "Delete"}
-                                        </button>
-                                    </div>
-                                </article>
-                            ))}
-                        </div>
-                    )}
-            </section>
-        </main>
-    );
-};
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default History;

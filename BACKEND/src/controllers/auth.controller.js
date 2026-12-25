@@ -1,238 +1,304 @@
 
 const userModel = require("../models/user.model");
+const tokenBlacklistModel = require("../models/blacklist.model");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const tokenBlacklistModel = require("../models/blacklist.model");
 
-const isProduction = process.env.NODE_ENV === "production";
+// Register User
+const registerUserController = async (req, res) => {
+  try {
+    const { username, email, password } = req.body;
 
-const cookieOptions = {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? "none" : "lax",
-    path: "/"
+    if (
+      typeof username !== "string" ||
+      !username.trim() ||
+      typeof email !== "string" ||
+      !email.trim() ||
+      typeof password !== "string" ||
+      !password
+    ) {
+      return res.status(400).json({
+        message: "Username, email and password are required",
+      });
+    }
+
+    const normalizedUsername = username.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const existingUser = await userModel.findOne({
+      $or: [
+        { username: normalizedUsername },
+        { email: normalizedEmail },
+      ],
+    });
+
+    if (existingUser) {
+      return res.status(409).json({
+        message: "Username or email already exists",
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const user = await userModel.create({
+      username: normalizedUsername,
+      email: normalizedEmail,
+      password: hashedPassword,
+    });
+
+    return res.status(201).json({
+      message: "User registered successfully",
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+      },
+    });
+  } catch (error) {
+    console.error("Register error:", error);
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "Username or email already exists",
+      });
+    }
+
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
 };
 
-/**
- * POST /api/auth/register
- * Register a new user
- */
-async function registerUserController(req, res) {
-    try {
-        const { username, email, password } = req.body;
+// Login User
+const loginUserController = async (req, res) => {
+  try {
+    const { email, password } = req.body;
 
-        if (
-            typeof username !== "string" ||
-            typeof email !== "string" ||
-            typeof password !== "string" ||
-            !username.trim() ||
-            !email.trim() ||
-            !password
-        ) {
-            return res.status(400).json({
-                message: "Please provide valid information"
-            });
-        }
-
-        const normalizedUsername = username.trim();
-        const normalizedEmail = email.trim().toLowerCase();
-
-        const existingUser = await userModel.findOne({
-            $or: [
-                { username: normalizedUsername },
-                { email: normalizedEmail }
-            ]
-        });
-
-        if (existingUser) {
-            return res.status(409).json({
-                message: "Account already exists"
-            });
-        }
-
-        const hashedPassword = await bcrypt.hash(password, 10);
-
-        const user = await userModel.create({
-            username: normalizedUsername,
-            email: normalizedEmail,
-            password: hashedPassword
-        });
-
-        return res.status(201).json({
-            message: "User registered successfully",
-            user: {
-                id: user._id,
-                username: user.username,
-                email: user.email
-            }
-        });
-    } catch (error) {
-        console.error("Registration error:", error.message);
-
-        return res.status(500).json({
-            message: "Registration failed. Please try again."
-        });
+    if (!email || !password) {
+      return res.status(400).json({
+        message: "Email and password are required",
+      });
     }
-}
 
-/**
- * POST /api/auth/login
- * Login a user
- */
-async function loginUserController(req, res) {
-    try {
-        const { email, password } = req.body;
+    const user = await userModel.findOne({
+      email: email.trim().toLowerCase(),
+    });
 
-        if (
-            typeof email !== "string" ||
-            typeof password !== "string" ||
-            !email.trim() ||
-            !password
-        ) {
-            return res.status(400).json({
-                message: "Please provide email and password"
-            });
-        }
-
-        const normalizedEmail = email.trim().toLowerCase();
-
-        // Temporary diagnostic logs; never log passwords or hashes.
-        console.log("Login email received:", normalizedEmail);
-        console.log("Database:", userModel.db.name);
-        console.log("Collection:", userModel.collection.name);
-
-        const user = await userModel.findOne({
-            email: normalizedEmail
-        });
-
-        console.log("User found:", Boolean(user));
-
-        if (!user) {
-            return res.status(401).json({
-                message: "Invalid email or password"
-            });
-        }
-
-        const isPasswordValid = await bcrypt.compare(
-            password,
-            user.password
-        );
-
-        console.log("Password matched:", isPasswordValid);
-
-        if (!isPasswordValid) {
-            return res.status(401).json({
-                message: "Invalid email or password"
-            });
-        }
-
-        if (!process.env.JWT_SECRET) {
-            console.error("JWT_SECRET is missing");
-
-            return res.status(500).json({
-                message: "Server authentication configuration error"
-            });
-        }
-
-        const token = jwt.sign(
-            {
-                id: user._id,
-                username: user.username
-            },
-            process.env.JWT_SECRET,
-            {
-                expiresIn: "1d"
-            }
-        );
-
-        res.cookie("token", token, {
-            ...cookieOptions,
-            maxAge: 24 * 60 * 60 * 1000
-        });
-
-        return res.status(200).json({
-            message: "User login successfully",
-            user: {
-                id: user._id,
-                username: user.username,
-                email: user.email
-            }
-        });
-    } catch (error) {
-        console.error("Login error:", error.message);
-
-        return res.status(500).json({
-            message: "Login failed. Please try again."
-        });
+    if (!user) {
+      return res.status(401).json({
+        message: "Invalid email or password",
+      });
     }
-}
 
-/**
- * GET /api/auth/logout
- * Logout and blacklist the token
- */
-async function logoutUserController(req, res) {
-    try {
-        const token = req.cookies?.token;
+    const isPasswordValid = await bcrypt.compare(
+      password,
+      user.password
+    );
 
-        if (token) {
-            const existingToken = await tokenBlacklistModel.findOne({
-                token
-            });
-
-            if (!existingToken) {
-                await tokenBlacklistModel.create({ token });
-            }
-        }
-
-        res.clearCookie("token", cookieOptions);
-
-        return res.status(200).json({
-            message: "User logout successfully"
-        });
-    } catch (error) {
-        console.error("Logout error:", error.message);
-
-        return res.status(500).json({
-            message: "Logout failed. Please try again."
-        });
+    if (!isPasswordValid) {
+      return res.status(401).json({
+        message: "Invalid email or password",
+      });
     }
-}
 
-/**
- * GET /api/auth/get-me
- * Get the currently logged-in user
- */
-async function getMeController(req, res) {
-    try {
-        const user = await userModel.findById(req.user.id);
+    const secret = process.env.JWT_SECRET;
 
-        if (!user) {
-            return res.status(404).json({
-                message: "User not found"
-            });
-        }
-
-        return res.status(200).json({
-            message: "User fetched successfully",
-            user: {
-                id: user._id,
-                username: user.username,
-                email: user.email
-            }
-        });
-    } catch (error) {
-        console.error("Get user error:", error.message);
-
-        return res.status(500).json({
-            message: "Failed to fetch user"
-        });
+    if (!secret) {
+      console.error("JWT_SECRET is missing");
+      return res.status(500).json({
+        message: "Server configuration error",
+      });
     }
-}
+
+    const token = jwt.sign(
+      { id: user._id, username: user.username },
+      secret,
+      { expiresIn: "1d" }
+    );
+
+    const isProduction = process.env.NODE_ENV === "production";
+
+    res.cookie("token", token, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: isProduction ? "none" : "lax",
+      maxAge: 24 * 60 * 60 * 1000,
+    });
+
+    return res.status(200).json({
+      message: "Login successful",
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+      },
+    });
+  } catch (error) {
+    console.error("Login error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+};
+
+// Logout User
+const logoutUserController = async (req, res) => {
+  try {
+    const token = req.cookies?.token;
+
+    if (token) {
+      // Verify token before adding it to the blacklist.
+      jwt.verify(token, process.env.JWT_SECRET);
+
+      await tokenBlacklistModel.create({ token });
+    }
+
+    const isProduction = process.env.NODE_ENV === "production";
+
+    res.clearCookie("token", {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: isProduction ? "none" : "lax",
+    });
+
+    return res.status(200).json({
+      message: "Logout successful",
+    });
+  } catch (error) {
+    console.error("Logout error:", error);
+
+    const isProduction = process.env.NODE_ENV === "production";
+
+    res.clearCookie("token", {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: isProduction ? "none" : "lax",
+    });
+
+    if (error.name === "JsonWebTokenError" ||
+        error.name === "TokenExpiredError") {
+      return res.status(200).json({
+        message: "Logout successful",
+      });
+    }
+
+    return res.status(500).json({
+      message: "Logout failed",
+    });
+  }
+};
+
+// Get Current User Profile
+const getMeController = async (req, res) => {
+  try {
+    const user = await userModel
+      .findById(req.user.id)
+      .select("-password");
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+      },
+    });
+  } catch (error) {
+    console.error("Get profile error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+};
+
+// Update Current User Profile
+const updateProfileController = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const { username } = req.body;
+
+    if (!userId) {
+      return res.status(401).json({
+        message: "Please login first",
+      });
+    }
+
+    if (typeof username !== "string" || !username.trim()) {
+      return res.status(400).json({
+        message: "Username is required",
+      });
+    }
+
+    const normalizedUsername = username.trim();
+
+    if (
+      normalizedUsername.length < 3 ||
+      normalizedUsername.length > 30
+    ) {
+      return res.status(400).json({
+        message: "Username must be between 3 and 30 characters",
+      });
+    }
+
+    const existingUser = await userModel.findOne({
+      username: normalizedUsername,
+      _id: { $ne: userId },
+    });
+
+    if (existingUser) {
+      return res.status(409).json({
+        message: "Username is already taken",
+      });
+    }
+
+    const updatedUser = await userModel
+      .findByIdAndUpdate(
+        userId,
+        { $set: { username: normalizedUsername } },
+        { new: true, runValidators: true }
+      )
+      .select("-password");
+
+    if (!updatedUser) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Profile updated successfully",
+      user: {
+        id: updatedUser._id,
+        username: updatedUser.username,
+        email: updatedUser.email,
+      },
+    });
+  } catch (error) {
+    console.error("Update profile error:", error);
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "Username is already taken",
+      });
+    }
+
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+};
 
 module.exports = {
-    registerUserController,
-    loginUserController,
-    logoutUserController,
-    getMeController
+  registerUserController,
+  loginUserController,
+  logoutUserController,
+  getMeController,
+  updateProfileController,
 };

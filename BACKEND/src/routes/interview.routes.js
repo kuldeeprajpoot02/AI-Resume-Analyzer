@@ -1,135 +1,80 @@
-
 const express = require("express");
+const router = express.Router();
 
-let puppeteer;
+const multer = require("multer");
 
-async function getPuppeteer() {
-    if (!puppeteer) {
-        const module = await import("puppeteer");
-        puppeteer = module.default || module;
+const {
+  generateInterviewReportController,
+  getInterviewReportController,
+  getAllInterviewReportsController,
+  deleteInterviewReportController,
+  generateResumePdfController,
+} = require("../controllers/interview.controller");
+
+const { authUser } = require("../middlewares/auth.middleware");
+
+// ========================================
+// MULTER CONFIGURATION
+// ========================================
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+
+  limits: {
+    fileSize: 3 * 1024 * 1024,
+  },
+
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype === "application/pdf") {
+      cb(null, true);
+    } else {
+      cb(new Error("Only PDF resume files are allowed."));
     }
-    return puppeteer;
-}
-
-const { GoogleGenAI } = require("@google/genai");
-
-const ai = new GoogleGenAI({
-    apiKey: process.env.GOOGLE_GENAI_API_KEY
+  },
 });
 
-const authMiddleware = require("../middlewares/auth.middleware");
-const interviewController = require("../controllers/interview.controller");
-const upload = require("../middlewares/file.middleware");
+// ========================================
+// INTERVIEW + ATS REPORT ROUTES
+// ========================================
 
-const interviewRouter = express.Router();
-
-
-// Generate interview report
-interviewRouter.post(
-    "/",
-    authMiddleware.authUser,
-    upload.single("resume"),
-    interviewController.generateInterviewReportController
+// Generate Interview Report + ATS Analysis
+router.post(
+  "/",
+  authUser,
+  upload.single("resume"),
+  generateInterviewReportController
 );
 
-
-// Get all reports of logged-in user
-interviewRouter.get(
-    "/",
-    authMiddleware.authUser,
-    interviewController.getAllInterviewReportsController
+// Get all reports
+router.get(
+  "/",
+  authUser,
+  getAllInterviewReportsController
 );
 
+// Get single report
+router.get(
+  "/:interviewId",
+  authUser,
+  getInterviewReportController
+);
 
-// Test PDF
-interviewRouter.get("/test-pdf", async (req, res) => {
-    try {
-        const puppeteerModule = await getPuppeteer();
-
-        const browser = await puppeteerModule.launch({
-            headless: true
-        });
-
-        const page = await browser.newPage();
-
-        await page.setContent(`
-            <html>
-                <body>
-                    <h1>PDF Test Successful</h1>
-                    <p>Puppeteer is working.</p>
-                </body>
-            </html>
-        `);
-
-        const pdf = await page.pdf({
-            format: "A4",
-            printBackground: true
-        });
-
-        await browser.close();
-
-        res.setHeader("Content-Type", "application/pdf");
-        return res.send(pdf);
-
-    } catch (error) {
-        console.error("Test PDF Error:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "PDF test failed."
-        });
-    }
-});
-
-
-// Test AI
-interviewRouter.get("/test-ai", async (req, res) => {
-    try {
-        const response = await ai.models.generateContent({
-            model: "gemini-3.8-flash",
-            contents: "Reply with only: AI working"
-        });
-
-        return res.status(200).json({
-            success: true,
-            message: response.text
-        });
-
-    } catch (error) {
-        console.error("Test AI Error:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "AI test failed."
-        });
-    }
-});
-
+// Delete report
+router.delete(
+  "/:interviewId",
+  authUser,
+  deleteInterviewReportController
+);
 
 // Generate resume PDF
-/*
-interviewRouter.get(
-    "/resume/pdf/:interviewReportID",
-    authMiddleware.authUser,
-    interviewController.generateResumePdfController
-);
-*/
-
-
-// Delete a report
-interviewRouter.delete(
-    "/:interviewId",
-    authMiddleware.authUser,
-    interviewController.deleteInterviewReportController
+router.get(
+  "/:interviewId/resume-pdf",
+  authUser,
+  generateResumePdfController
 );
 
+// ========================================
+// EXPORT ROUTER
+// ========================================
 
-// Get one report by ID
-interviewRouter.get(
-    "/:interviewId",
-    authMiddleware.authUser,
-    interviewController.generateInterviewReportByIdController
-);
-
-
-module.exports = interviewRouter;
+module.exports = router;

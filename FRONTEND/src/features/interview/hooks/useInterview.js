@@ -4,163 +4,124 @@ import { useContext } from "react";
 import { InterviewContext } from "../interview.context";
 
 import {
-    generateInterviewReport,
-    getInterviewReportById,
-    getAllInterviewReports,
-    deleteInterviewReport
+  generateInterviewReport,
+  getInterviewReportById,
+  getAllInterviewReports,
+  deleteInterviewReport,
 } from "../services/interview.api";
 
-
 export const useInterview = () => {
-    const context = useContext(InterviewContext);
+  const {
+    loading,
+    setLoading,
+    report,
+    setReport,
+    reports,
+    setReports,
+  } = useContext(InterviewContext);
 
-    const {
-        loading,
-        setLoading,
-        report,
-        setReport,
-        reports,
-        setReports
-    } = context;
+  // Generate Interview + ATS Report
+  const generateReport = async (formData) => {
+    try {
+      setLoading(true);
 
+      const response = await generateInterviewReport(formData);
 
-    // Generate report
-    const generateReport = async ({
-        jobDescription,
-        selfDescription,
-        resumeFile
-    }) => {
-        setLoading(true);
+      const generatedReport = response.data.interviewReport;
 
-        try {
-            const response = await generateInterviewReport({
-                jobDescription,
-                selfDescription,
-                resumeFile
-            });
+      setReport(generatedReport);
 
-            if (!response?.success || !response?.interviewReport) {
-                throw new Error(
-                    response?.message || "Report generate nahi hui."
-                );
-            }
+      setReports((prevReports) => [
+        generatedReport,
+        ...prevReports,
+      ]);
 
-            setReport(response.interviewReport);
+      return generatedReport;
+    } catch (error) {
+      console.error("Generate Report Error:", error);
 
-            return response.interviewReport;
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  };
 
-        } catch (error) {
-            console.error(
-                "REPORT GENERATION ERROR:",
-                error?.response?.data || error.message || error
-            );
+  // Get Single Report
+  const getReportById = async (reportId) => {
+    try {
+      setLoading(true);
 
-            throw error;
+      const response = await getInterviewReportById(reportId);
 
-        } finally {
-            setLoading(false);
-        }
-    };
+      const fetchedReport = response.data.interviewReport;
 
+      setReport(fetchedReport);
 
-    // Get one report
-    const getReportById = async (interviewId) => {
-        setLoading(true);
+      return fetchedReport;
+    } catch (error) {
+      console.error("Get Report Error:", error);
 
-        try {
-            const response = await getInterviewReportById(interviewId);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  };
 
-            setReport(response.interviewReport);
+  // Get All Reports
+  const getReports = async () => {
+    try {
+      setLoading(true);
 
-            return response.interviewReport;
+      const response = await getAllInterviewReports();
 
-        } catch (error) {
-            console.error(
-                "GET REPORT ERROR:",
-                error?.response?.data || error.message || error
-            );
+      const fetchedReports = response.data.interviewReports || [];
 
-            throw error;
+      setReports(fetchedReports);
 
-        } finally {
-            setLoading(false);
-        }
-    };
+      return fetchedReports;
+    } catch (error) {
+      console.error("Get Reports Error:", error);
 
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    // Get all reports
-    const getReports = async () => {
-        setLoading(true);
+  // Delete Report
+  const deleteReport = async (reportId) => {
+    try {
+      setLoading(true);
 
-        try {
-            const response = await getAllInterviewReports();
+      await deleteInterviewReport(reportId);
 
-            setReports(response.interviewReports);
+      setReports((prevReports) =>
+        prevReports.filter(
+          (item) => item._id !== reportId
+        )
+      );
 
-            return response.interviewReports;
+      if (report?._id === reportId) {
+        setReport(null);
+      }
 
-        } catch (error) {
-            console.error(
-                "GET REPORTS ERROR:",
-                error?.response?.data || error.message || error
-            );
+      return true;
+    } catch (error) {
+      console.error("Delete Report Error:", error);
 
-            throw error;
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  };
 
-        } finally {
-            setLoading(false);
-        }
-    };
-
-
-    // Delete report
-    const deleteReport = async (interviewId) => {
-        setLoading(true);
-
-        try {
-            const response = await deleteInterviewReport(interviewId);
-
-            if (!response?.success) {
-                throw new Error(
-                    response?.message || "Report delete nahi hui."
-                );
-            }
-
-            // Remove deleted report from History immediately
-            setReports((previousReports) =>
-                (previousReports || []).filter(
-                    (item) => item._id !== interviewId
-                )
-            );
-
-            // Clear current report if it was deleted
-            if (report?._id === interviewId) {
-                setReport(null);
-            }
-
-            return response;
-
-        } catch (error) {
-            console.error(
-                "DELETE REPORT ERROR:",
-                error?.response?.data || error.message || error
-            );
-
-            throw error;
-
-        } finally {
-            setLoading(false);
-        }
-    };
-
-
-    return {
-        loading,
-        report,
-        reports,
-        generateReport,
-        getReportById,
-        getReports,
-        deleteReport
-    };
+  return {
+    loading,
+    report,
+    reports,
+    generateReport,
+    getReportById,
+    getReports,
+    deleteReport,
+  };
 };
