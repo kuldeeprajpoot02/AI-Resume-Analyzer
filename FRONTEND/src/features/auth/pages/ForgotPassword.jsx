@@ -4,6 +4,13 @@ import { Link } from "react-router-dom";
 import "../auth.form.scss";
 import { forgotPassword } from "../services/auth.api";
 
+const API_URL = (
+    import.meta.env.VITE_API_URL ||
+    "https://ai-resume-analyzer-j5vh.onrender.com"
+).replace(/\/+$/, "");
+
+const FORGOT_PASSWORD_URL = `${API_URL}/api/auth/forgot-password`;
+
 const ForgotPassword = () => {
     const [email, setEmail] = useState("");
     const [loading, setLoading] = useState(false);
@@ -27,10 +34,10 @@ const ForgotPassword = () => {
             setLoading(true);
 
             setDebugInfo(
-                "Sending request to: http://localhost:5000/api/auth/forgot-password"
+                `Sending request to: ${FORGOT_PASSWORD_URL}`
             );
 
-            const response = await forgotPassword(email);
+            const response = await forgotPassword(email.trim());
 
             setMessage(
                 response?.message ||
@@ -38,7 +45,7 @@ const ForgotPassword = () => {
             );
 
             setDebugInfo(
-                "API Request Successful. Status: 200"
+                "API Request Successful."
             );
 
         } catch (err) {
@@ -58,7 +65,7 @@ const ForgotPassword = () => {
                 `Request Failed.
 Status: ${status || "No response from backend"}
 Error: ${errorMessage || "Unknown"}
-API: http://localhost:5000/api/auth/forgot-password`
+API: ${FORGOT_PASSWORD_URL}`
             );
 
         } finally {

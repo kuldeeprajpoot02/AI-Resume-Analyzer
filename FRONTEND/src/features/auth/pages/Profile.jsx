@@ -5,7 +5,8 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 
 const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:5000"
+  import.meta.env.VITE_API_URL ||
+  "https://ai-resume-analyzer-j5vh.onrender.com"
 ).replace(/\/+$/, "");
 
 const Profile = () => {
@@ -115,7 +116,6 @@ const Profile = () => {
     setSaving(true);
 
     try {
-      // Backend route uses PUT /api/auth/update-profile
       const response = await axios.put(
         `${API_URL}/api/auth/update-profile`,
         { username },

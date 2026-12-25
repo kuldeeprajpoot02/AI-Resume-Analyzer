@@ -1,12 +1,13 @@
 
 import axios from "axios";
 
-const API_URL = `${
-  import.meta.env.VITE_API_URL || "http://localhost:5000"
-}/api/interview`;
+const API_URL = (
+  import.meta.env.VITE_API_URL ||
+  "https://ai-resume-analyzer-j5vh.onrender.com"
+).replace(/\/+$/, "");
 
 const interviewAPI = axios.create({
-  baseURL: API_URL,
+  baseURL: `${API_URL}/api/interview`,
   withCredentials: true,
 });
 
@@ -55,5 +56,9 @@ export const downloadResumePDF = async (reportId) => {
     responseType: "blob",
   });
 };
+
+// ========================================
+// EXPORT API
+// ========================================
 
 export default interviewAPI;
