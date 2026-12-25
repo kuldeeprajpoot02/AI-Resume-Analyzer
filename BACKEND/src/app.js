@@ -28,13 +28,18 @@ const allowedOrigins = [
     "http://localhost:5176",
     "http://localhost:5177",
     "http://localhost:5178",
+
     "http://127.0.0.1:5173",
     "http://127.0.0.1:5174",
     "http://127.0.0.1:5175",
     "http://127.0.0.1:5176",
     "http://127.0.0.1:5177",
     "http://127.0.0.1:5178",
+
     "http://localhost:3000",
+
+    // Vercel Production Frontend
+    "https://ai-resume-analyzer-mu-sand.vercel.app",
 ];
 
 app.use(
@@ -48,7 +53,9 @@ app.use(
 
             return callback(new Error("Not allowed by CORS"));
         },
+
         credentials: true,
+
         methods: [
             "GET",
             "POST",
@@ -57,6 +64,7 @@ app.use(
             "DELETE",
             "OPTIONS",
         ],
+
         allowedHeaders: [
             "Content-Type",
             "Authorization",
