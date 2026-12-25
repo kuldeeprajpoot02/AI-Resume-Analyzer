@@ -5,9 +5,8 @@ import axios from "axios";
 // API BASE URL
 // ========================================
 
-const API_URL = (
-    import.meta.env.VITE_API_URL || "http://localhost:5000"
-).replace(/\/+$/, "");
+// Production Backend (Render)
+const API_URL = "https://ai-resume-analyzer-j5vh.onrender.com";
 
 // ========================================
 // AXIOS INSTANCE
@@ -19,7 +18,7 @@ const authApi = axios.create({
     headers: {
         "Content-Type": "application/json",
     },
-    timeout: 15000,
+    timeout: 30000,
 });
 
 // ========================================
